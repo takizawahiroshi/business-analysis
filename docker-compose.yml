@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  # PostgreSQLデータベース
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: business_user
+      POSTGRES_PASSWORD: business_password
+      POSTGRES_DB: business_analysis
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U business_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # FastAPIバックエンド
+  backend:
+    build:
+      context: .
+      dockerfile: backend.dockerfile
+    environment:
+      DATABASE_URL: postgresql://business_user:business_password@postgres:5432/business_analysis
+      API_HOST: 0.0.0.0
+      API_PORT: 8000
+      ENVIRONMENT: development
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app/backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Reactフロントエンド
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend.dockerfile
+    environment:
+      REACT_APP_API_URL: http://localhost:8000/api
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+    depends_on:
+      - backend
+    command: npm start
+
+volumes:
+  postgres_data:
+
+networks:
+  default:
+    name: business_analysis_network
